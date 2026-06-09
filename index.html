@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>READLESS — AI Book Summarizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500&display=swap');
+
+  :root {
+    --ink: #0e0e0e;
+    --paper: #f7f4ef;
+    --accent: #c84b2f;
+    --accent2: #e8a87c;
+    --muted: #888;
+    --border: #ddd9d1;
+    --card: #ffffff;
+    --success: #2a7a4b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    border-bottom: 2px solid var(--ink);
+    padding: 18px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--paper);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .logo span {
+    color: var(--accent);
+  }
+
+  .nav-tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--border);
+    border-radius: 8px;
+    padding: 4px;
+  }
+
+  .nav-tab {
+    padding: 8px 20px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all 0.15s;
+  }
+
+  .nav-tab.active {
+    background: var(--ink);
+    color: white;
+  }
+
+  /* MAIN LAYOUT */
+  main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* HERO */
+  .hero {
+    margin-bottom: 48px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 40px;
+  }
+
+  .hero-eyebrow {
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+
+  .hero h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+
+  .hero p {
+    font-size: 1rem;
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 520px;
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: white;
+    position: relative;
+    margin-bottom: 32px;
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: #fff5f2;
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    width: 52px;
+    height: 52px;
+    background: var(--paper);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    font-size: 1.4rem;
+  }
+
+  .upload-zone h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .upload-zone p {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  .file-selected {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #f0faf4;
+    border: 2px solid #b8e4c9;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+  }
+
+  .file-icon { font-size: 1.5rem; }
+
+  .file-info { flex: 1; }
+  .file-name { font-weight: 500; font-size: 0.9rem; }
+  .file-size { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+  .file-clear {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-size: 1.1rem; padding: 4px;
+  }
+
+  /* OPTIONS */
+  .options-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .mode-card {
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    background: white;
+    transition: all 0.15s;
+  }
+
+  .mode-card:hover { border-color: var(--accent2); }
+  .mode-card.selected { border-color: var(--accent); background: #fff5f2; }
+
+  .mode-card input { display: none; }
+
+  .mode-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.88rem;
+    margin-bottom: 3px;
+  }
+
+  .mode-desc {
+    font-size: 0.77rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  /* FOCUS FIELD */
+  .focus-field {
+    margin-bottom: 28px;
+  }
+
+  .focus-field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .focus-field input {
+    width: 100%;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.9rem;
+    background: white;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .focus-field input:focus { border-color: var(--accent); }
+  .focus-field input::placeholder { color: #bbb; }
+
+  /* SUBMIT BUTTON */
+  .btn-summarize {
+    width: 100%;
+    background: var(--ink);
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 16px 24px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .btn-summarize:hover:not(:disabled) { background: var(--accent); }
+  .btn-summarize:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* STATUS / RESULT */
+  .status-bar {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-top: 20px;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+
+  .status-bar.visible { display: flex; }
+
+  .spinner {
+    width: 18px; height: 18px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result-card {
+    display: none;
+    background: white;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    margin-top: 28px;
+    overflow: hidden;
+  }
+
+  .result-card.visible { display: block; }
+
+  .result-header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .result-book-name {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+
+  .result-mode-badge {
+    font-size: 0.72rem;
+    font-weight: 500;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    color: var(--muted);
+  }
+
+  .result-body {
+    padding: 24px;
+    font-size: 0.93rem;
+    line-height: 1.75;
+    color: #222;
+    white-space: pre-wrap;
+  }
+
+  .result-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn-copy, .btn-save {
+    padding: 9px 18px;
+    border-radius: 7px;
+    font-family: 'Inter', sans-serif;
+    font-size: 0.83rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 1.5px solid var(--border);
+    background: white;
+    color: var(--ink);
+  }
+
+  .btn-copy:hover { border-color: var(--ink); }
+
+  .btn-save {
+    background: var(--ink);
+    color: white;
+    border-color: var(--ink);
+  }
+
+  .btn-save:hover { background: var(--accent); border-color: var(--accent); }
+
+  .error-card {
+    display: none;
+    background: #fff5f2;
+    border: 1.5px solid #f5c2b4;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-top: 20px;
+    font-size: 0.88rem;
+    color: #a83010;
+  }
+
+  .error-card.visible { display: block; }
+
+  /* HISTORY PAGE */
+  .history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+  }
+
+  .history-header h2 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.6rem;
+  }
+
+  .btn-clear-history {
+    padding: 8px 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 7px;
+    background: white;
+    font-size: 0.8rem;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all 0.15s;
+  }
+
+  .btn-clear-history:hover { border-color: var(--accent); color: var(--accent); }
+
+  .history-empty {
+    text-align: center;
+    padding: 80px 0;
+    color: var(--muted);
+  }
+
+  .history-empty .empty-icon { font-size: 3rem; margin-bottom: 16px; }
+  .history-empty p { font-size: 0.9rem; }
+
+  .history-list { display: flex; flex-direction: column; gap: 16px; }
+
+  .history-card {
+    background: white;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+
+  .history-card:hover { border-color: var(--ink); }
+
+  .history-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .history-card-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+
+  .history-card-meta {
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: right;
+    flex-shrink: 0;
+    margin-left: 12px;
+  }
+
+  .history-card-preview {
+    font-size: 0.83rem;
+    color: var(--muted);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: white;
+    border-radius: 16px;
+    max-width: 700px;
+    width: 100%;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  }
+
+  .modal-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .modal-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
+  .modal-close {
+    background: none; border: none; cursor: pointer;
+    font-size: 1.3rem; color: var(--muted); padding: 4px;
+  }
+
+  .modal-body {
+    padding: 24px;
+    overflow-y: auto;
+    font-size: 0.9rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    flex: 1;
+  }
+
+  .modal-footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+  }
+
+  @media (max-width: 600px) {
+    header { padding: 14px 16px; }
+    main { padding: 28px 16px 60px; }
+    .options-grid { grid-template-columns: 1fr; }
+    .logo { font-size: 1.2rem; }
+    .nav-tab { padding: 7px 14px; font-size: 0.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">READ<span>LESS</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('summarize')">Summarize</button>
+    <button class="nav-tab" onclick="switchTab('history')">History</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- SUMMARIZE PAGE -->
+  <div id="page-summarize" class="page active">
+    <div class="hero">
+      <div class="hero-eyebrow">AI-powered reading assistant</div>
+      <h1>Get the core of any book — without reading it all.</h1>
+      <p>Upload a PDF, TXT, or EPUB file and pick your summary style. We'll extract what matters most.</p>
+    </div>
+
+    <!-- Upload Zone -->
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".pdf,.txt,.md,.epub" />
+      <div class="upload-icon">📖</div>
+      <h3>Drop your book here</h3>
+      <p>PDF, TXT, MD, EPUB — up to 30MB</p>
+    </div>
+
+    <div class="file-selected" id="fileSelected" style="display:none">
+      <div class="file-icon">📄</div>
+      <div class="file-info">
+        <div class="file-name" id="fileName">—</div>
+        <div class="file-size" id="fileSize">—</div>
+      </div>
+      <button class="file-clear" onclick="clearFile()" title="Remove file">✕</button>
+    </div>
+
+    <!-- Mode selection -->
+    <div class="options-grid">
+      <label class="mode-card selected" onclick="selectMode(this, 'full')">
+        <input type="radio" name="mode" value="full" checked />
+        <div class="mode-title">Full Summary</div>
+        <div class="mode-desc">Comprehensive overview with key sections and themes</div>
+      </label>
+      <label class="mode-card" onclick="selectMode(this, 'takeaways')">
+        <input type="radio" name="mode" value="takeaways" />
+        <div class="mode-title">Key Takeaways</div>
+        <div class="mode-desc">Numbered actionable insights you can act on today</div>
+      </label>
+      <label class="mode-card" onclick="selectMode(this, 'chapters')">
+        <input type="radio" name="mode" value="chapters" />
+        <div class="mode-title">Chapter Breakdown</div>
+        <div class="mode-desc">Chapter-by-chapter digest of what happens</div>
+      </label>
+      <label class="mode-card" onclick="selectMode(this, 'simple')">
+        <input type="radio" name="mode" value="simple" />
+        <div class="mode-title">Explain Simply</div>
+        <div class="mode-desc">Plain language explanation with analogies, no jargon</div>
+      </label>
+    </div>
+
+    <!-- Focus field -->
+    <div class="focus-field">
+      <label>Focus on (optional)</label>
+      <input type="text" id="focusInput" placeholder="e.g. leadership lessons, the protagonist, chapter 5 themes…" />
+    </div>
+
+    <button class="btn-summarize" id="summarizeBtn" onclick="summarize()" disabled>
+      <span>Summarize Book</span>
+      <span>→</span>
+    </button>
+
+    <div class="status-bar" id="statusBar">
+      <div class="spinner"></div>
+      <span id="statusText">Extracting text from your book…</span>
+    </div>
+
+    <div class="error-card" id="errorCard"></div>
+
+    <div class="result-card" id="resultCard">
+      <div class="result-header">
+        <div class="result-book-name" id="resultBookName">—</div>
+        <div class="result-mode-badge" id="resultModeBadge">Full Summary</div>
+      </div>
+      <div class="result-body" id="resultBody"></div>
+      <div class="result-footer">
+        <button class="btn-copy" onclick="copyResult()">Copy text</button>
+        <button class="btn-save" onclick="saveToHistory()">Save to history</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY PAGE -->
+  <div id="page-history" class="page">
+    <div class="history-header">
+      <h2>History</h2>
+      <button class="btn-clear-history" onclick="clearHistory()">Clear all</button>
+    </div>
+    <div id="historyList"></div>
+  </div>
+
+</main>
+
+<!-- MODAL for history detail view -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">—</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer">
+      <button class="btn-copy" onclick="copyModal()">Copy text</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // PDF.js worker
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  let currentFile = null;
+  let currentMode = 'full';
+  let lastResult = null;
+
+  // ── Tab switching ──────────────────────────────────────────────
+  function switchTab(tab) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('page-' + tab).classList.add('active');
+    document.querySelectorAll('.nav-tab')[tab === 'summarize' ? 0 : 1].classList.add('active');
+    if (tab === 'history') renderHistory();
+  }
+
+  // ── File handling ──────────────────────────────────────────────
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+  function handleFile(file) {
+    currentFile = file;
+    document.getElementById('dropZone').style.display = 'none';
+    document.getElementById('fileSelected').style.display = 'flex';
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = formatBytes(file.size);
+    document.getElementById('summarizeBtn').disabled = false;
+    hideResult(); hideError();
+  }
+
+  function clearFile() {
+    currentFile = null;
+    fileInput.value = '';
+    document.getElementById('dropZone').style.display = '';
+    document.getElementById('fileSelected').style.display = 'none';
+    document.getElementById('summarizeBtn').disabled = true;
+    hideResult(); hideError();
+  }
+
+  function formatBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  // ── Mode selection ─────────────────────────────────────────────
+  function selectMode(label, mode) {
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('selected'));
+    label.classList.add('selected');
+    currentMode = mode;
+  }
+
+  const modeLabels = {
+    full: 'Full Summary',
+    takeaways: 'Key Takeaways',
+    chapters: 'Chapter Breakdown',
+    simple: 'Explain Simply'
+  };
+
+  // ── Text extraction ────────────────────────────────────────────
+  const MAX_CHARS = 80000;
+
+  async function extractText(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+
+    if (ext === 'pdf') {
+      setStatus('Extracting text from PDF…');
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let text = '';
+      for (let i = 1; i <= pdf.numPages && text.length < MAX_CHARS + 5000; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        text += content.items.map(s => s.str).join(' ') + '\n';
+      }
+      return text.slice(0, MAX_CHARS);
+    }
+
+    if (['txt', 'md'].includes(ext)) {
+      const text = await file.text();
+      return text.slice(0, MAX_CHARS);
+    }
+
+    if (ext === 'epub') {
+      // Basic epub is a zip — try to get content as text
+      const text = await file.text().catch(() => '');
+      const stripped = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      return stripped.slice(0, MAX_CHARS);
+    }
+
+    throw new Error('Unsupported file type: ' + ext);
+  }
+
+  // ── Build prompt ───────────────────────────────────────────────
+  function buildPrompt(text, mode, focus) {
+    const truncated = text.length >= MAX_CHARS;
+    const focusPart = focus ? `\n\nPay special attention to: ${focus}` : '';
+    const truncNote = truncated ? '\n\n[Note: This is the first ~200 pages of the document. Summarise based on what is provided.]' : '';
+
+    const instructions = {
+      full: `You are a skilled literary analyst. Read the following book text and write a comprehensive summary. Structure it with: (1) Overview paragraph, (2) Main themes and arguments, (3) Key people or characters, (4) Most important ideas or conclusions. Use clear headings. Be thorough but concise.`,
+      takeaways: `You are a book coach. Read the following book text and extract the 10 most important, actionable takeaways. Number each one. Each takeaway should be a clear lesson or insight the reader can apply. Write each in 2-3 sentences.`,
+      chapters: `You are a book editor. Read the following book text and produce a chapter-by-chapter breakdown. For each chapter or section you can identify, write the chapter title (or number), then 2-3 sentences describing what happens or what is argued. If chapters aren't clearly marked, organise by major sections.`,
+      simple: `You are a brilliant teacher explaining to a curious 16-year-old. Read the following book text and explain it in plain language. Avoid jargon. Use everyday analogies and examples. Cover: what the book is about, why it matters, and the 3-5 biggest ideas. Make it feel like a conversation, not a textbook.`
+    };
+
+    return `${instructions[mode]}${focusPart}${truncNote}\n\n---\n\n${text}`;
+  }
+
+  // ── Summarize ──────────────────────────────────────────────────
+  async function summarize() {
+    if (!currentFile) return;
+
+    const btn = document.getElementById('summarizeBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner" style="border-color:#fff3;border-top-color:#fff;width:16px;height:16px;"></div> Working…';
+    hideResult(); hideError();
+    showStatus('Reading your book…');
+
+    try {
+      const text = await extractText(currentFile);
+      setStatus('Sending to AI…');
+
+      const focus = document.getElementById('focusInput').value.trim();
+      const prompt = buildPrompt(text, currentMode, focus);
+
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 4096,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error?.message || `API error ${response.status}`);
+      }
+
+      const data = await response.json();
+      const summary = data.content?.find(b => b.type === 'text')?.text || '';
+
+      if (!summary) throw new Error('No summary returned from API.');
+
+      lastResult = {
+        bookName: currentFile.name.replace(/\.[^.]+$/, ''),
+        mode: currentMode,
+        modeLabel: modeLabels[currentMode],
+        text: summary,
+        date: new Date().toISOString()
+      };
+
+      showResult(lastResult);
+
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Summarize Book</span><span>→</span>';
+      hideStatus();
+    }
+  }
+
+  // ── UI helpers ─────────────────────────────────────────────────
+  function showStatus(msg) {
+    document.getElementById('statusBar').classList.add('visible');
+    document.getElementById('statusText').textContent = msg;
+  }
+  function setStatus(msg) { document.getElementById('statusText').textContent = msg; }
+  function hideStatus() { document.getElementById('statusBar').classList.remove('visible'); }
+
+  function showError(msg) {
+    const el = document.getElementById('errorCard');
+    el.textContent = '⚠ ' + msg;
+    el.classList.add('visible');
+  }
+  function hideError() { document.getElementById('errorCard').classList.remove('visible'); }
+
+  function showResult(r) {
+    document.getElementById('resultCard').classList.add('visible');
+    document.getElementById('resultBookName').textContent = r.bookName;
+    document.getElementById('resultModeBadge').textContent = r.modeLabel;
+    document.getElementById('resultBody').textContent = r.text;
+  }
+  function hideResult() { document.getElementById('resultCard').classList.remove('visible'); }
+
+  function copyResult() {
+    if (lastResult) navigator.clipboard.writeText(lastResult.text).then(() => {
+      const btn = document.querySelector('.btn-copy');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy text', 2000);
+    });
+  }
+
+  // ── History ────────────────────────────────────────────────────
+  function getHistory() {
+    try { return JSON.parse(localStorage.getItem('readless_history') || '[]'); }
+    catch { return []; }
+  }
+
+  function saveHistory(list) {
+    localStorage.setItem('readless_history', JSON.stringify(list));
+  }
+
+  function saveToHistory() {
+    if (!lastResult) return;
+    const list = getHistory();
+    list.unshift({ ...lastResult, id: Date.now() });
+    if (list.length > 50) list.length = 50;
+    saveHistory(list);
+    const btn = document.querySelector('.btn-save');
+    btn.textContent = 'Saved ✓';
+    setTimeout(() => btn.textContent = 'Save to history', 2000);
+  }
+
+  function renderHistory() {
+    const list = getHistory();
+    const el = document.getElementById('historyList');
+    if (!list.length) {
+      el.innerHTML = `<div class="history-empty">
+        <div class="empty-icon">📚</div>
+        <p>No summaries saved yet.<br>Summarize a book and hit "Save to history."</p>
+      </div>`;
+      return;
+    }
+    el.innerHTML = '<div class="history-list">' + list.map((r, i) => `
+      <div class="history-card" onclick="openHistoryItem(${i})">
+        <div class="history-card-header">
+          <div class="history-card-title">${escHtml(r.bookName)}</div>
+          <div class="history-card-meta">
+            <div>${r.modeLabel}</div>
+            <div>${formatDate(r.date)}</div>
+          </div>
+        </div>
+        <div class="history-card-preview">${escHtml(r.text)}</div>
+      </div>
+    `).join('') + '</div>';
+  }
+
+  function openHistoryItem(idx) {
+    const list = getHistory();
+    const r = list[idx];
+    if (!r) return;
+    document.getElementById('modalTitle').textContent = r.bookName + ' — ' + r.modeLabel;
+    document.getElementById('modalBody').textContent = r.text;
+    document.getElementById('modalOverlay').classList.add('open');
+  }
+
+  function closeModal(e) {
+    if (!e || e.target === document.getElementById('modalOverlay')) {
+      document.getElementById('modalOverlay').classList.remove('open');
+    }
+  }
+
+  function copyModal() {
+    const text = document.getElementById('modalBody').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector('.modal-footer .btn-copy');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy text', 2000);
+    });
+  }
+
+  function clearHistory() {
+    if (confirm('Delete all saved summaries?')) {
+      localStorage.removeItem('readless_history');
+      renderHistory();
+    }
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
